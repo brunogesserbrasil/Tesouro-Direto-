@@ -35,6 +35,11 @@ CSV_URL = (
 ROOT = Path(__file__).resolve().parents[1]
 SITE_DATA = ROOT / "site" / "data"
 ANBIMA_DIR = ROOT / "data" / "anbima"
+# Cópia do CSV versionada no repositório. O servidor do Tesouro recusa conexões
+# vindas de fora do Brasil (como os servidores do GitHub Actions), então a
+# atualização local (scripts/atualizar_local.ps1) baixa o CSV e o envia para cá.
+CSV_RESERVA = ROOT / "data" / "tesouro" / "precotaxatesourodireto.csv"
+CABECALHO = "Tipo Titulo;Data Vencimento;Data Base;"
 
 # Incerteza de arredondamento: taxas com 2 casas (±0,005 p.p.) e PU truncado em 2 casas
 # (o PU publicado pelo Tesouro é truncado: o valor verdadeiro está em [PU, PU + 0,01))
@@ -51,22 +56,47 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def download_csv(dest: Path, url: str = CSV_URL, retries: int = 4) -> Path:
-    headers = {"User-Agent": "tesouro-direto-analytics (GitHub Actions)"}
+def download_csv(dest: Path, url: str = CSV_URL, retries: int = 3) -> Path:
+    """Baixa o CSV para um arquivo temporário, confere e só então substitui ``dest``."""
+    headers = {"User-Agent": "tesouro-direto-analytics"}
+    tmp = dest.with_name(dest.name + ".tmp")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    ultimo_erro = None
     for attempt in range(1, retries + 1):
         try:
             with requests.get(url, headers=headers, timeout=120, stream=True) as r:
                 r.raise_for_status()
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                with open(dest, "wb") as f:
+                with open(tmp, "wb") as f:
                     for chunk in r.iter_content(1 << 20):
                         f.write(chunk)
-            log(f"CSV baixado: {dest.stat().st_size / 1e6:.1f} MB")
+            with open(tmp, encoding="latin-1") as f:
+                cab = f.readline()
+                n = 1 + sum(1 for _ in f)
+            if not cab.startswith(CABECALHO) or n < 100_000:
+                raise ValueError(f"arquivo inesperado ({n} linhas; cabeçalho: {cab[:60]!r})")
+            tmp.replace(dest)
+            log(f"CSV baixado: {dest.stat().st_size / 1e6:.1f} MB, {n} linhas")
             return dest
-        except requests.RequestException as exc:
+        except (requests.RequestException, ValueError) as exc:
+            ultimo_erro = exc
             log(f"Falha ao baixar o CSV (tentativa {attempt}/{retries}): {exc}")
-            time.sleep(10 * attempt)
-    raise SystemExit("Não foi possível baixar o CSV do Tesouro Transparente.")
+            if attempt < retries:
+                time.sleep(5 * attempt)
+    tmp.unlink(missing_ok=True)
+    raise RuntimeError(f"Não foi possível baixar o CSV do Tesouro Transparente: {ultimo_erro}")
+
+
+def obter_csv() -> Path:
+    """CSV mais recente: baixa do Tesouro; se for recusado, usa a cópia do repositório."""
+    try:
+        return download_csv(ROOT / "build" / "precotaxatesourodireto.csv")
+    except RuntimeError as exc:
+        if not CSV_RESERVA.exists():
+            raise SystemExit(str(exc))
+        log(f"AVISO: {exc}")
+        log(f"Usando a cópia versionada em {CSV_RESERVA.relative_to(ROOT)} "
+            "(enviada pela atualização local, scripts/atualizar_local.ps1).")
+        return CSV_RESERVA
 
 
 def load_csv(path: Path) -> pd.DataFrame:
@@ -290,11 +320,22 @@ def main(argv=None) -> int:
     ap.add_argument("--csv", type=Path, help="CSV local (senão baixa do Tesouro Transparente)")
     ap.add_argument("--out", type=Path, default=SITE_DATA)
     ap.add_argument("--fixtures", type=Path, help="grava casos de teste para o motor JS")
+    ap.add_argument("--apenas-baixar", action="store_true",
+                    help=f"só baixa o CSV para {CSV_RESERVA.relative_to(ROOT)} (atualização local)")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    csv_path = args.csv or download_csv(ROOT / "build" / "precotaxatesourodireto.csv")
+    if args.apenas_baixar:
+        try:
+            download_csv(CSV_RESERVA)
+        except RuntimeError as exc:
+            raise SystemExit(str(exc))
+        ultima = cal.from_day(int(load_csv(CSV_RESERVA)["bd"].max()))
+        log(f"DATA_ULTIMA={ultima.isoformat()}")
+        return 0
+
+    csv_path = args.csv or obter_csv()
     df = load_csv(csv_path)
     df = price_rows(df)
     datas = np.array(sorted(df["bd"].unique()), dtype=np.int64)

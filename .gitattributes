@@ -1,0 +1,6 @@
+# O CSV do Tesouro é guardado byte a byte (sem conversão de fim de linha),
+# para o git armazenar só as diferenças entre um dia e outro.
+data/tesouro/*.csv -text
+
+# Scripts PowerShell com fim de linha do Windows
+*.ps1 text eol=crlf

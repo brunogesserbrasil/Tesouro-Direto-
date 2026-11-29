@@ -1,5 +1,7 @@
 # Tesouro Direto Analytics
 
+**Site:** <https://brunogesserbrasil.github.io/Tesouro-Direto-/>
+
 Site estático para analisar títulos do Tesouro Direto. Você escolhe o **tipo de título**, o **vencimento** e a **data de compra**. O site calcula, dia a dia desde a liquidação:
 
 - a **evolução do preço a mercado** (PU Base do Tesouro) frente ao **valor na curva** (o título precificado à taxa contratada);
@@ -16,16 +18,35 @@ Também aceita uma **taxa contratada informada à mão** e um **valor investido*
 ## Como funciona
 
 ```
-Tesouro Transparente (CSV diário) ──┐
-                                    ├─► pipeline/ (Python) ─► site/data/*.json ─► site/ (HTML + JS) ─► GitHub Pages
-ANBIMA: VNA e ETTJ (5 dias úteis) ──┘        ▲                                        │
-                                             └── GitHub Actions, 2x por dia útil ─────┘
+ Seu computador (Brasil), seg a sex 20h30           GitHub Actions (a cada push)
+ ┌───────────────────────────────────────┐          ┌──────────────────────────────────────────────┐
+ │ scripts/atualizar_local.ps1           │   push   │ pipeline/build_data.py -> site/data/*.json   │
+ │  CSV do Tesouro -> data/tesouro/      │ ───────► │ testes (Python + JS) -> GitHub Pages         │
+ │  VNA/ETTJ ANBIMA -> data/anbima/      │          └──────────────────────────────────────────────┘
+ └───────────────────────────────────────┘
 ```
 
-1. `pipeline/build_data.py` baixa o [CSV de preços e taxas do Tesouro Direto](https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv). Ele infere o VNA (IPCA, IGP-M e Selic) implícito nos preços, valida o motor de precificação e grava um JSON por título.
+1. `pipeline/build_data.py` lê o [CSV de preços e taxas do Tesouro Direto](https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv). Ele infere o VNA (IPCA, IGP-M e Selic) implícito nos preços, valida o motor de precificação e grava um JSON por título.
 2. `pipeline/anbima.py` coleta o [VNA](https://www.anbima.com.br/pt_br/informar/valor-nominal-atualizado.htm) e a [ETTJ](https://www.anbima.com.br/informacoes/est-termo/CZ.asp) da ANBIMA. Como a ANBIMA só mantém 5 dias úteis, o histórico é acumulado em `data/anbima/` e versionado no repositório.
 3. O site (`site/`) é HTML + JavaScript puro, sem build. Todos os cálculos (curva, duration, retornos) rodam no navegador, então trocar um input recalcula na hora.
-4. O workflow `.github/workflows/atualizar-e-publicar.yml` roda de segunda a sexta às 9h e às 20h30 (Brasília). Ele atualiza os dados, roda os testes e publica no GitHub Pages.
+4. O workflow `.github/workflows/atualizar-e-publicar.yml` roda a cada push. Ele gera os dados, roda os testes e publica no GitHub Pages.
+
+## Atualização dos dados
+
+O servidor do Tesouro Transparente **recusa conexões vindas de fora do Brasil**: os servidores do GitHub recebem `Connection reset by peer`. Por isso o download é feito por um computador no Brasil:
+
+- **`scripts/atualizar_local.ps1`** abre uma janela perguntando se deve atualizar agora, com contagem regressiva de 2 minutos. As opções são *Atualizar agora*, *Lembrar em 60 min* ou *Pular hoje*; sem resposta, atualiza sozinho. Depois baixa o CSV para `data/tesouro/`, coleta a ANBIMA, faz commit e push. O push dispara o GitHub Actions, que republica o site.
+- **`scripts/instalar_tarefa.ps1`** cria a tarefa *"Tesouro Direto Analytics - atualizar dados"* no Agendador do Windows. Ela roda de segunda a sexta às 20h30 e só com o usuário logado. Se o PC estiver desligado no horário, roda assim que ele for ligado.
+- **Reserva**: o workflow também roda de segunda a sexta às 9h. Ele tenta baixar do Tesouro diretamente e, se for recusado, usa a cópia de `data/tesouro/`. Se um dia o Tesouro liberar o acesso, volta a funcionar sozinho.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\instalar_tarefa.ps1              # instala (seg a sex, 20h30)
+powershell -ExecutionPolicy Bypass -File scripts\instalar_tarefa.ps1 -Hora 19:00  # muda o horário
+powershell -ExecutionPolicy Bypass -File scripts\instalar_tarefa.ps1 -Remover     # desinstala
+powershell -ExecutionPolicy Bypass -File scripts\atualizar_local.ps1              # atualiza agora, à mão
+```
+
+O log fica em `build/atualizacao_local.log`. Se o computador ficar desligado por vários dias, o site continua no ar com os últimos dados enviados. Só o histórico da ANBIMA pode perder dias, já que ela guarda apenas 5 dias úteis.
 
 ## O que a calibração com o histórico revelou
 
@@ -85,7 +106,9 @@ site/
   index.html        página única
   assets/js/        calendario.js, titulos.js (espelham o Python), analise.js, ettj.js, graficos.js, app.js
   data/             gerado pelo pipeline (não versionado)
+data/tesouro/       cópia do CSV do Tesouro enviada pela atualização local
 data/anbima/        histórico acumulado de VNA e ETTJ da ANBIMA
+scripts/            atualização local (janela de confirmação) e instalador da tarefa agendada
 tests/              pytest + node:test, com amostras do CSV e respostas da ANBIMA
 ```
 

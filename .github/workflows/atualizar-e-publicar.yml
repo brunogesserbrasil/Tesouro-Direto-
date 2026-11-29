@@ -3,11 +3,12 @@ name: Atualizar dados e publicar site
 on:
   push:
     branches: [main]
+  # Os dados novos chegam pelo push da atualização local (scripts/atualizar_local.ps1),
+  # porque o servidor do Tesouro recusa conexões de fora do Brasil. O agendamento
+  # abaixo (seg a sex, 9h de Brasília) é só uma reserva: tenta a ANBIMA e o Tesouro
+  # diretamente e republica o site mesmo que o computador local fique desligado.
   schedule:
-    # Seg a sex, 9h e 20h30 (horário de Brasília): pega o CSV do Tesouro
-    # atualizado e o VNA/ETTJ que a ANBIMA divulga no fim do dia.
     - cron: "0 12 * * 1-5"
-    - cron: "30 23 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +51,7 @@ jobs:
             git push
           fi
 
-      - name: Baixar CSV do Tesouro e gerar os dados do site
+      - name: Gerar os dados do site (CSV do Tesouro ou cópia em data/tesouro)
         run: python -m pipeline.build_data --fixtures tests/fixtures/casos.json
 
       - name: Testes (Python)

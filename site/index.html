@@ -175,7 +175,7 @@
         <summary>Como os números são calculados</summary>
 
         <h4>Dados</h4>
-        <p>Histórico de preços e taxas do Tesouro Direto (manhã), publicado pelo <a href="https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto" target="_blank" rel="noopener">Tesouro Transparente</a>. Um robô (GitHub Actions) atualiza o CSV todo dia útil. A calibração do motor com o histórico mostrou que:</p>
+        <p>Histórico de preços e taxas do Tesouro Direto (manhã), publicado pelo <a href="https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto" target="_blank" rel="noopener">Tesouro Transparente</a>. O CSV é atualizado todo dia útil (o servidor do Tesouro só aceita conexões do Brasil, então o download é feito por uma tarefa agendada no Brasil e a publicação, pelo GitHub Actions). A calibração do motor com o histórico mostrou que:</p>
         <ul>
           <li><b>PU Compra</b> liquida em D+1, à taxa de compra: é o preço pago na data escolhida.</li>
           <li><b>PU Base</b> é o valor em D0 à taxa de venda (igual ao PU Venda desde set/2021). É o preço de mercado usado aqui, o valor de resgate antecipado.</li>

@@ -88,6 +88,25 @@ def test_validacao_reproduz_pu_base(amostra):
     assert res["Tesouro Selic"]["pu_base"]["erro_rel_ate_0_01pct"] >= 0.9
 
 
+# ---------------------------------------------------------------- download
+def test_usa_copia_versionada_quando_o_tesouro_recusa(monkeypatch):
+    def recusa(*a, **k):
+        raise RuntimeError("Connection reset by peer")
+
+    reserva = FIX / "amostra_tesouro.csv"
+    monkeypatch.setattr(b, "download_csv", recusa)
+    monkeypatch.setattr(b, "CSV_RESERVA", reserva)
+    monkeypatch.setattr(b, "ROOT", FIX.parent.parent)
+    assert b.obter_csv() == reserva
+
+
+def test_sem_copia_versionada_falha(monkeypatch, tmp_path):
+    monkeypatch.setattr(b, "download_csv", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    monkeypatch.setattr(b, "CSV_RESERVA", tmp_path / "nao_existe.csv")
+    with pytest.raises(SystemExit):
+        b.obter_csv()
+
+
 # ---------------------------------------------------------------- ANBIMA
 def test_parse_vna_anbima():
     txt = (FIX / "anbima_vna_2026-11-27.csv").read_bytes().decode("latin-1")
