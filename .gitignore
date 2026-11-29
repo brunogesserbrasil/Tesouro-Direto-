@@ -1,0 +1,20 @@
+# Dados gerados pelo pipeline (recriados pelo GitHub Actions a cada publicação)
+site/data/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Editor / SO
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db

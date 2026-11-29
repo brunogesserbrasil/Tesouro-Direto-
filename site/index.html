@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tesouro Direto Analytics: marcação a mercado × curva, rentabilidade e duration</title>
+  <meta name="description" content="Escolha o título do Tesouro Direto e a data de compra para ver a marcação a mercado frente à curva, a rentabilidade, a duration de Macaulay e a duration modificada.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M7 22 L13 15 L18 19 L25 10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" defer></script>
+  <script type="module" src="assets/js/app.js"></script>
+</head>
+<body>
+  <header class="topo">
+    <div class="wrap">
+      <div>
+        <h1>Tesouro Direto Analytics</h1>
+        <div class="sub" id="sub-dados">Carregando dados…</div>
+      </div>
+      <div class="acoes">
+        <a class="btn" href="#metodologia">Metodologia</a>
+        <button class="btn" id="btn-tema" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
+        <a class="btn" id="link-repo" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <form class="filtros" id="filtros" onsubmit="return false" aria-label="Parâmetros da análise">
+    <div class="wrap">
+      <div class="campo">
+        <label for="f-tipo">Tipo de título</label>
+        <select id="f-tipo"></select>
+        <span class="dica" id="d-tipo"></span>
+      </div>
+      <div class="campo">
+        <label for="f-venc">Vencimento</label>
+        <select id="f-venc"></select>
+        <span class="dica" id="d-venc"></span>
+      </div>
+      <div class="campo">
+        <label for="f-compra">Data da compra</label>
+        <input id="f-compra" type="date">
+        <span class="dica" id="d-compra"></span>
+      </div>
+      <div class="campo">
+        <label for="f-taxa">Taxa contratada (% a.a.)</label>
+        <input id="f-taxa" type="number" step="0.01" inputmode="decimal" placeholder="taxa do dia">
+        <span class="dica" id="d-taxa">opcional</span>
+      </div>
+      <div class="campo">
+        <label for="f-valor">Valor investido (R$)</label>
+        <input id="f-valor" type="number" step="100" min="1" value="10000" inputmode="decimal">
+        <span class="dica" id="d-valor"></span>
+      </div>
+      <div class="campo">
+        <label for="f-fim">Analisar até</label>
+        <input id="f-fim" type="date">
+        <span class="dica" id="d-fim"></span>
+      </div>
+    </div>
+  </form>
+
+  <main class="wrap" id="conteudo">
+    <div class="aviso" id="aviso" role="status"></div>
+
+    <div class="cabecalho-titulo">
+      <h2 id="nome-titulo">—</h2>
+      <div class="tags" id="tags-titulo"></div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grade">
+      <div class="cartao largo">
+        <div class="cartao-topo">
+          <div>
+            <h3 id="t-preco">Preço a mercado × valor na curva</h3>
+            <p class="explica">Mercado = PU Base do Tesouro, à taxa de venda (resgate antecipado). Curva = o mesmo título precificado todo dia à taxa contratada.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Unidade do gráfico de preço">
+            <button type="button" data-unid="titulo" aria-pressed="true">Por título</button>
+            <button type="button" data-unid="posicao" aria-pressed="false">Posição</button>
+          </div>
+        </div>
+        <div class="grafico alto" id="g-preco" role="img" aria-label="Gráfico de preço a mercado e na curva"></div>
+      </div>
+
+      <div class="cartao largo">
+        <h3>Rentabilidade acumulada (bruta)</h3>
+        <p class="explica">Inclui cupons e amortizações recebidos, sem reinvestimento. Selic e IPCA acumulados desde a liquidação da compra, como referência.</p>
+        <div class="grafico" id="g-rent" role="img" aria-label="Gráfico de rentabilidade acumulada"></div>
+      </div>
+
+      <div class="cartao">
+        <h3>Taxa de mercado × taxa contratada</h3>
+        <p class="explica">Taxa de venda do Tesouro (% a.a.). Acima da contratada, o título vale menos que na curva.</p>
+        <div class="grafico baixo" id="g-taxa" role="img" aria-label="Gráfico de taxas"></div>
+      </div>
+
+      <div class="cartao">
+        <h3>Ágio/deságio da marcação a mercado</h3>
+        <p class="explica">Preço a mercado ÷ valor na curva − 1. Negativo = vender hoje renderia menos que a taxa contratada.</p>
+        <div class="grafico baixo" id="g-agio" role="img" aria-label="Gráfico de ágio e deságio"></div>
+      </div>
+
+      <div class="cartao">
+        <h3>Duration (anos)</h3>
+        <p class="explica" id="explica-dur">Calculada diariamente à taxa de mercado, com prazos em dias úteis/252.</p>
+        <div class="grafico baixo" id="g-dur" role="img" aria-label="Gráfico de duration"></div>
+      </div>
+
+      <div class="cartao">
+        <div class="cartao-topo">
+          <div>
+            <h3 id="t-risco">Drawdown a mercado</h3>
+            <p class="explica" id="explica-risco">Queda do retorno total a mercado em relação ao pico anterior.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Métrica de risco">
+            <button type="button" data-risco="dd" aria-pressed="true">Drawdown</button>
+            <button type="button" data-risco="vol" aria-pressed="false">Volatilidade</button>
+          </div>
+        </div>
+        <div class="grafico baixo" id="g-risco" role="img" aria-label="Gráfico de risco"></div>
+      </div>
+    </div>
+
+    <section class="bloco">
+      <h2>Fluxo de caixa e decomposição da duration</h2>
+      <div class="grade">
+        <div class="cartao">
+          <h3 id="t-fluxos">Fluxos remanescentes</h3>
+          <p class="explica" id="explica-fluxos">Valores por título. Nos indexados, o fluxo usa o VNA da data, sem projetar a inflação futura.</p>
+          <div class="tabela-wrap" id="tab-fluxos"></div>
+        </div>
+        <div class="cartao">
+          <h3>Pagamentos recebidos</h3>
+          <p class="explica">Cupons, parcelas e resgate pagos desde a liquidação da compra.</p>
+          <div class="tabela-wrap" id="tab-eventos"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloco">
+      <h2>Curva de juros ANBIMA (ETTJ)</h2>
+      <div class="grade">
+        <div class="cartao">
+          <h3 id="t-ettj">ETTJ</h3>
+          <p class="explica" id="explica-ettj">Taxa do título (venda) no prazo da sua duration, frente à curva zero da ANBIMA (modelo de Svensson).</p>
+          <div class="grafico baixo" id="g-ettj" role="img" aria-label="Gráfico da ETTJ"></div>
+        </div>
+        <div class="cartao">
+          <h3>Inflação implícita (ETTJ prefixada × IPCA)</h3>
+          <p class="explica">(1 + taxa prefixada) ÷ (1 + taxa real) − 1, por prazo.</p>
+          <div class="grafico baixo" id="g-infl" role="img" aria-label="Gráfico de inflação implícita"></div>
+          <div id="ettj-resumo" class="explica"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloco">
+      <h2>Dados diários</h2>
+      <div class="cartao">
+        <div class="linha-acoes">
+          <button class="btn" type="button" id="btn-csv">Baixar CSV</button>
+          <button class="btn" type="button" id="btn-todas">Mostrar todas as linhas</button>
+          <span class="info" id="info-tabela"></span>
+        </div>
+        <div class="tabela-wrap" id="tab-diaria"></div>
+      </div>
+    </section>
+
+    <section class="bloco" id="metodologia">
+      <h2>Metodologia</h2>
+      <details class="metodo" open>
+        <summary>Como os números são calculados</summary>
+
+        <h4>Dados</h4>
+        <p>Histórico de preços e taxas do Tesouro Direto (manhã), publicado pelo <a href="https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto" target="_blank" rel="noopener">Tesouro Transparente</a>. Um robô (GitHub Actions) atualiza o CSV todo dia útil. A calibração do motor com o histórico mostrou que:</p>
+        <ul>
+          <li><b>PU Compra</b> liquida em D+1, à taxa de compra: é o preço pago na data escolhida.</li>
+          <li><b>PU Base</b> é o valor em D0 à taxa de venda (igual ao PU Venda desde set/2021). É o preço de mercado usado aqui, o valor de resgate antecipado.</li>
+          <li>Os dias úteis seguem o calendário de feriados nacionais da ANBIMA. O feriado de 20/11 (Lei 14.759/2023) só entrou nos preços a partir de 26/12/2023, e a contagem respeita a data de referência de cada cálculo.</li>
+        </ul>
+
+        <h4>Precificação (Metodologia ANBIMA de Títulos Públicos)</h4>
+        <div class="formula">LTN (Prefixado)            PU = 1000 / (1 + i)^(du/252)
+NTN-F (Prefixado + juros)  PU = Σ C/(1 + i)^(duₖ/252) + 1000/(1 + i)^(duₙ/252),  C = 1000·[(1,10)^½ − 1]
+NTN-B / NTN-B Principal    PU = VNA × Cotação,  Cotação = Σ c/(1 + i)^(duₖ/252) + 1/(1 + i)^(duₙ/252),  c = (1,06)^½ − 1
+NTN-C (IGP-M + juros)      idem, cupom de 6% a.a. (12% a.a. no vencimento 2031)
+LFT (Selic)                PU = VNA × 1/(1 + i)^(du/252)
+Renda+ / Educa+ (NTN-B1)   PU = VNA × Σₖ (1/N)/(1 + i)^(duₖ/252),  N = 240 (Renda+) ou 60 (Educa+) parcelas mensais</div>
+        <p>O VNA de cada indexador (IPCA, IGP-M, Selic) é inferido dos próprios preços do Tesouro: VNA = PU Base ÷ Cotação(taxa de venda). Em cada data, o valor final é a média ponderada pela precisão dos títulos do mesmo indexador. Como o PU publicado é truncado em 2 casas, a estimativa usa PU + R$ 0,005. O resultado coincide com o VNA publicado pela <a href="https://www.anbima.com.br/pt_br/informar/valor-nominal-atualizado.htm" target="_blank" rel="noopener">ANBIMA</a> (diferença de 0,0001% na NTN-B em 27/11/2026). A ANBIMA só mantém 5 dias úteis de histórico, então o robô também guarda o VNA oficial todo dia.</p>
+
+        <h4>Valor na curva × valor a mercado</h4>
+        <div class="formula">Curva(t)   = VNA(t) × Cotação(t; taxa contratada)     (prefixados: 1000 × Cotação)
+Mercado(t) = PU Base(t)  =  VNA(t) × Cotação(t; taxa de venda do dia)
+Ágio(t)    = Mercado(t) / Curva(t) − 1</div>
+
+        <h4>Rentabilidade</h4>
+        <div class="formula">Retorno acumulado(t) = [Valor(t) + Σ cupons/parcelas recebidos até t] / PU de compra − 1
+Retorno anualizado   = (1 + R)^(252/du) − 1,   du = dias úteis desde a liquidação
+Selic acumulada      = VNA_LFT(t) / VNA_LFT(liquidação) − 1
+IPCA acumulado       = VNA_NTN-B(t) / VNA_NTN-B(liquidação) − 1   (inclui a projeção ANBIMA pró-rata no mês)</div>
+        <p>Rentabilidade bruta: sem IR, sem taxa de custódia da B3 e sem reinvestimento de cupons.</p>
+
+        <h4>Duration, convexidade e DV01 (Assaf Neto, cap. 10.4 a 10.8)</h4>
+        <div class="formula">Duration de Macaulay  D   = Σ tₖ · VPₖ / PU,      tₖ = duₖ/252,  VPₖ = Fluxoₖ/(1 + y)^tₖ
+Duration modificada   MD  = D / (1 + y)               → ΔPU/PU ≈ −MD · Δy
+Convexidade           C   = Σ tₖ(tₖ + 1) · VPₖ / [PU · (1 + y)²]
+DV01                       = MD · PU · 0,0001        (R$ por título para +1 ponto-base)</div>
+        <p>Na LFT, a duration mede a sensibilidade à taxa (ágio/deságio sobre a Selic). Ela não mede o risco de juros, que é praticamente nulo porque o VNA acompanha a Selic dia a dia.</p>
+
+        <h4>Risco</h4>
+        <p>Volatilidade = desvio-padrão dos retornos diários (log) do índice de retorno total a mercado × √252. Drawdown = queda desse índice em relação ao máximo anterior.</p>
+
+        <h4>ETTJ</h4>
+        <p>Curva zero da <a href="https://www.anbima.com.br/informacoes/est-termo/CZ.asp" target="_blank" rel="noopener">ANBIMA</a> pelo modelo de Svensson. O preço teórico desconta cada fluxo pela taxa da curva no seu prazo, e o spread é a taxa de venda do Tesouro menos a taxa única que reproduz esse preço. A ANBIMA só disponibiliza os últimos 5 dias úteis, por isso o histórico começa em 23/11/2026 e cresce diariamente.</p>
+
+        <h4>Validação do motor</h4>
+        <p>Parcela dos preços do CSV reproduzida pelo motor de precificação, por tipo de título. O Tesouro trunca o PU em 2 casas decimais, e o motor faz o mesmo na comparação:</p>
+        <div class="tabela-wrap" id="tab-validacao"></div>
+        <p>Nos prefixados, o PU recalculado é idêntico ao publicado. Nos indexados, o VNA estimado pode mudar o truncamento em 1 centavo. No Tesouro Selic, desde 2020 o PU é calculado com a taxa sem arredondamento, mas o CSV publica só 2 casas decimais. No PU de compra (D+1) dos indexados, as diferenças vêm de revisões da projeção do IPCA/IGP-M entre D0 e D+1. Alguns dias isolados do CSV têm inconsistências da própria fonte, como o último dia da NTN-C 2008, com taxa 0,00 e PU sem o cupom final. O site mostra esses dados como publicados.</p>
+
+        <h4>Referências</h4>
+        <ul>
+          <li>ASSAF NETO, A. <i>Mercado Financeiro</i>. 14. ed. São Paulo: Atlas, 2018. Cap. 9.15 (títulos públicos) e cap. 10 (duration, volatilidade, duration modificada e convexidade).</li>
+          <li>ANBIMA. <a href="https://www.anbima.com.br/data/files/A0/02/CC/70/8FEFC8104606BDC8B82BA2A8/Metodologias%20ANBIMA%20de%20Precificacao%20Titulos%20Publicos.pdf" target="_blank" rel="noopener">Metodologia ANBIMA de Precificação de Títulos Públicos Federais</a>, nov/2023.</li>
+          <li>Tesouro Nacional. <a href="https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv" target="_blank" rel="noopener">Preços e taxas históricas dos títulos do Tesouro Direto</a> (CSV).</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Ferramenta educacional, sem recomendação de investimento. Rentabilidades brutas: não consideram IR, taxa de custódia da B3 nem o horário exato da operação.</p>
+      <p id="rodape-dados"></p>
+    </div>
+  </footer>
+</body>
+</html>

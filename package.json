@@ -1,0 +1,10 @@
+{
+  "name": "tesouro-direto-analytics",
+  "private": true,
+  "type": "module",
+  "description": "Marcação a mercado x curva, rentabilidade e duration dos títulos do Tesouro Direto",
+  "scripts": {
+    "test": "node --test tests/js/",
+    "serve": "python -m http.server 8000 --directory site"
+  }
+}

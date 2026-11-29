@@ -1,0 +1,80 @@
+name: Atualizar dados e publicar site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Seg a sex, 9h e 20h30 (horário de Brasília): pega o CSV do Tesouro
+    # atualizado e o VNA/ETTJ que a ANBIMA divulga no fim do dia.
+    - cron: "0 12 * * 1-5"
+    - cron: "30 23 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Coletar VNA e ETTJ da ANBIMA (histórico de 5 dias úteis)
+        run: python -m pipeline.anbima --dias 5
+        continue-on-error: true
+
+      - name: Salvar histórico da ANBIMA no repositório
+        run: |
+          if [[ -n "$(git status --porcelain data/anbima)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/anbima
+            git commit -m "dados: histórico ANBIMA até $(date -u +%F)"
+            git pull --rebase --autostash
+            git push
+          fi
+
+      - name: Baixar CSV do Tesouro e gerar os dados do site
+        run: python -m pipeline.build_data --fixtures tests/fixtures/casos.json
+
+      - name: Testes (Python)
+        run: python -m pytest -q
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Testes (motor JavaScript)
+        run: node --test tests/js/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
