@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Marcação a mercado x curva, rentabilidade e duration dos títulos do Tesouro Direto",
   "scripts": {
-    "test": "node --test tests/js/",
+    "test": "node --test tests/js/motor.test.mjs",
     "serve": "python -m http.server 8000 --directory site"
   }
 }

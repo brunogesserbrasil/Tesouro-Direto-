@@ -81,7 +81,7 @@ Depois abra <http://localhost:8000>.
 
 ```powershell
 python -m pytest -q          # calendário, precificação, VNA implícito e parsers da ANBIMA
-node --test tests/js/        # motor JS × Python (1.200 casos) e invariantes da análise
+node --test tests/js/motor.test.mjs      # motor JS × Python (1.200 casos) e invariantes da análise
 ```
 
 `build_data --fixtures tests/fixtures/casos.json` gera os casos usados para conferir o motor JavaScript contra o Python.

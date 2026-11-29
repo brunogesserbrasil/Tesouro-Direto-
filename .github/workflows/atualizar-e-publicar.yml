@@ -62,7 +62,7 @@ jobs:
           node-version: 22
 
       - name: Testes (motor JavaScript)
-        run: node --test tests/js/
+        run: node --test tests/js/motor.test.mjs
 
       - uses: actions/configure-pages@v5
 
