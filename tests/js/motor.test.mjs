@@ -20,10 +20,17 @@ test("cotação, duration e convexidade iguais às do Python", () => {
   for (const c of casos.precificacao) {
     const t = makeTitulo(c.tipo, c.vencimento);
     const r = cotacao(t, c.liq, c.asof, c.taxa);
-    assert.ok(Math.abs(r.cot / c.cot - 1) < 1e-12, `${c.tipo} ${c.vencimento}`);
+    // erro relativo, mas aceitando cotação 0 (liquidação no vencimento: não há fluxo a descontar)
+    assert.ok(Math.abs(r.cot - c.cot) <= 1e-12 * Math.max(1, Math.abs(c.cot)), `${c.tipo} ${c.vencimento}: ${r.cot} x ${c.cot}`);
     assert.ok(Math.abs(r.mac - c.mac) < 1e-9);
     assert.ok(Math.abs(r.conv - c.conv) < 1e-8);
   }
+});
+
+test("liquidação no vencimento: cotação e duration zero", () => {
+  const t = makeTitulo("Tesouro Prefixado", "2007-10-01");
+  const r = cotacao(t, isoToDay("2007-10-01"), isoToDay("2007-09-28"), 0.1113);
+  assert.deepEqual([r.cot, r.mac, r.mod, r.conv], [0, 0, 0, 0]);
 });
 
 test("dias úteis iguais aos do Python", () => {
